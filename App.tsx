@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Platform,
-  Pressable,
-  SafeAreaView,
   StatusBar,
   StyleSheet,
   Switch,
@@ -25,33 +23,18 @@ import { centsFromTarget, clampCents, frequencyToNote } from './utils/noteUtils'
 const IN_TUNE_THRESHOLD = 5; // cents
 const CENTS_HISTORY_SIZE = 4;
 
-// ─── Bottom nav tab definition ───────────────────────────────────────────────
-
-const NAV_TABS = ['Tunings', 'Tools', 'Settings', 'Profile'] as const;
-type NavTab = (typeof NAV_TABS)[number];
-
-const TAB_ICONS: Record<NavTab, string> = {
-  Tunings:  '♬',
-  Tools:    '⚙',
-  Settings: '≡',
-  Profile:  '◯',
-};
-
 // ─── App ─────────────────────────────────────────────────────────────────────
 
 export default function App() {
-  // Listening is always active (auto-starts like GuitarTuna)
-  const [isListening, setIsListening] = useState(true);
   const [selectedTuning, setSelectedTuning] = useState<Tuning>(PRESET_TUNINGS[0]);
   // null = auto-detect mode; number = user-locked to that string index
   const [lockedIndex, setLockedIndex] = useState<number | null>(null);
   // Whether AUTO string detection is enabled
   const [isAutoMode, setIsAutoMode] = useState(true);
   const [showCustomModal, setShowCustomModal] = useState(false);
-  const [activeNavTab, setActiveNavTab] = useState<NavTab>('Tunings');
 
   const { customTunings, saveTuning, deleteTuning } = useCustomTunings();
-  const pitchResult = usePitchDetector(isListening);
+  const pitchResult = usePitchDetector(true);
   const autoIndex = useAutoStringDetect(pitchResult, selectedTuning);
 
   // When AUTO is on: always follow auto-detect.
@@ -79,11 +62,6 @@ export default function App() {
   const handleAutoToggle = useCallback((value: boolean) => {
     setIsAutoMode(value);
     if (value) setLockedIndex(null);
-  }, []);
-
-  const handleStartOver = useCallback(() => {
-    setLockedIndex(null);
-    setIsAutoMode(true);
   }, []);
 
   // ── Rolling average history for needle smoothing ─────────────────────────
@@ -137,12 +115,15 @@ export default function App() {
   const targetString = selectedTuning.strings[activeStringIndex];
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <View style={styles.safe}>
       <ExpoStatusBar style="light" />
 
       <View style={styles.root}>
-        {/* ── Header: instrument name + tuning selector + AUTO toggle ── */}
+        {/* ── Header: menu + instrument name + tuning selector + AUTO toggle ── */}
         <View style={styles.header}>
+          <TouchableOpacity style={styles.menuBtn} onPress={() => {}} activeOpacity={0.6}>
+            <Text style={styles.menuIcon}>≡</Text>
+          </TouchableOpacity>
           <View style={styles.headerLeft}>
             <View style={styles.instrumentRow}>
               <Text style={styles.instrumentText}>Guitar 6-string</Text>
@@ -213,44 +194,6 @@ export default function App() {
           />
         </View>
 
-        {/* ── Start Over button ── */}
-        <View style={styles.startOverSection}>
-          <TouchableOpacity
-            style={styles.startOverBtn}
-            onPress={handleStartOver}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.startOverText}>Start over</Text>
-          </TouchableOpacity>
-          {!isListening && (
-            <TouchableOpacity
-              style={styles.listenBtn}
-              onPress={() => setIsListening(true)}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.listenBtnText}>▶ Start Tuning</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* ── Bottom nav ── */}
-        <View style={styles.bottomNav}>
-          {NAV_TABS.map((tab) => {
-            const isActive = tab === activeNavTab;
-            return (
-              <Pressable
-                key={tab}
-                style={styles.navTab}
-                onPress={() => setActiveNavTab(tab)}
-              >
-                <Text style={[styles.navIcon, isActive && styles.navActive]}>
-                  {TAB_ICONS[tab]}
-                </Text>
-                <Text style={[styles.navLabel, isActive && styles.navActive]}>{tab}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
       </View>
 
       {/* ── Custom tuning modal ── */}
@@ -265,7 +208,7 @@ export default function App() {
         }}
         onCancel={() => setShowCustomModal(false)}
       />
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -275,7 +218,7 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: '#0d0d0d',
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0,
+    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 50,
   },
   root: {
     flex: 1,
@@ -289,6 +232,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 6,
+    gap: 12,
+  },
+  menuBtn: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuIcon: {
+    fontSize: 24,
+    color: '#aaa',
+    fontWeight: '400',
+    lineHeight: 26,
   },
   headerLeft: {
     flex: 1,
@@ -372,72 +328,11 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
   },
 
-  // Headstock area — let it size to its content (the image + buttons)
+  // Headstock area — grows to fill remaining vertical space, image pinned to bottom
   headstockSection: {
-    alignItems: 'center',
-    paddingVertical: 12,
-  },
-
-  // Start over
-  startOverSection: {
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-  },
-  startOverBtn: {
-    backgroundColor: '#166534',
-    borderRadius: 24,
-    paddingHorizontal: 40,
-    paddingVertical: 12,
-    borderWidth: 1,
-    borderColor: '#4ade80',
-  },
-  startOverText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#4ade80',
-    letterSpacing: 0.5,
-  },
-  listenBtn: {
-    backgroundColor: '#1a1a1a',
-    borderRadius: 20,
-    paddingHorizontal: 28,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: '#2a2a2a',
-  },
-  listenBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#888',
-    letterSpacing: 1,
-  },
-
-  // Bottom nav
-  bottomNav: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
-    borderTopColor: '#1a1a1a',
-    backgroundColor: '#0d0d0d',
-  },
-  navTab: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 10,
-    gap: 3,
-  },
-  navIcon: {
-    fontSize: 18,
-    color: '#444',
-  },
-  navLabel: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#444',
-    letterSpacing: 0.5,
-  },
-  navActive: {
-    color: '#4ade80',
+    justifyContent: 'flex-end',
+    paddingTop: 12,
   },
 });
